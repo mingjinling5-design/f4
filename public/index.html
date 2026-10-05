@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f4f6f9" />
+    <meta name="description" content="易校园宿舍电费余额与用电情况看板" />
+    <title>易校园电费</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div id="toast-region" class="toast-region" aria-live="polite"></div>
+
+    <section id="login-view" class="auth-shell">
+      <div class="auth-aside">
+        <div class="brand-mark brand-mark-large"><span class="brand-bolt">ϟ</span></div>
+        <p class="eyebrow">E-CAMPUS ELECTRICITY</p>
+        <h1>把每一度电，<br />看得更清楚。</h1>
+        <p class="auth-intro">
+          通过易校园手机号登录，自动识别学校、校区与宿舍信息，集中查看电费余额与用电趋势。
+        </p>
+        <div class="auth-features">
+          <div class="auth-feature"><span class="feature-dot blue"></span><span>登录后自动检测校区</span></div>
+          <div class="auth-feature"><span class="feature-dot cyan"></span><span>宿舍楼、楼层、房间级联选择</span></div>
+          <div class="auth-feature"><span class="feature-dot green"></span><span>会话仅保存在当前运行实例</span></div>
+        </div>
+        <p class="auth-footnote">数据来自易校园接口 · 不保存初始化账号与示例数据</p>
+      </div>
+
+      <div class="auth-panel-wrap">
+        <div class="auth-panel">
+          <div class="auth-panel-header">
+            <div>
+              <p class="eyebrow">WELCOME BACK</p>
+              <h2>登录易校园</h2>
+              <p>使用手机号验证码开始查询</p>
+            </div>
+            <div class="brand-mark"><span class="brand-bolt">ϟ</span></div>
+          </div>
+
+          <form id="login-form" class="auth-form">
+            <label class="field-label" for="phone">手机号</label>
+            <div class="input-wrap">
+              <span class="input-prefix">+86</span>
+              <input id="phone" name="phone" inputmode="tel" autocomplete="tel" maxlength="11" placeholder="请输入易校园绑定手机号" />
+            </div>
+
+            <label class="field-label" for="code">短信验证码</label>
+            <div class="input-row">
+              <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="请输入验证码" />
+              <button id="send-code" type="button" class="button button-ghost code-button" disabled>检查登录适配器…</button>
+            </div>
+
+            <label class="agreement-row">
+              <input id="agreement" type="checkbox" required />
+              <span>我已阅读并同意数据仅用于本次电费查询</span>
+            </label>
+
+            <button id="login-submit" class="button button-primary button-wide" type="submit">
+              <span>登录并检测校区</span><span class="button-arrow">→</span>
+            </button>
+            <p id="login-hint" class="form-hint">正在检查手机号登录适配器；也可以使用下方已有会话参数。</p>
+          </form>
+
+          <details class="advanced-login">
+            <summary>已有易校园会话参数？</summary>
+            <p>接口仓库使用 shiroJID 与 ymId 查询电费，可在这里直接建立临时会话。</p>
+            <div class="advanced-grid">
+              <label class="field-label" for="shiro-jid">shiroJID</label>
+              <input id="shiro-jid" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" autocomplete="off" />
+              <label class="field-label" for="ym-id">ymId</label>
+              <input id="ym-id" placeholder="易校园请求中的数字 ID" autocomplete="off" />
+            </div>
+          </details>
+        </div>
+        <div class="auth-status-line"><span class="status-pulse"></span><span id="health-label">正在检查服务状态…</span></div>
+      </div>
+    </section>
+
+    <section id="dashboard-view" class="dashboard-shell hidden">
+      <header class="topbar">
+        <div class="topbar-inner">
+          <div class="brand-lockup">
+            <div class="brand-mark"><span class="brand-bolt">ϟ</span></div>
+            <div>
+              <div class="brand-name">易校园电费</div>
+              <div class="brand-caption">E-CAMPUS ELECTRICITY</div>
+            </div>
+          </div>
+          <div class="topbar-actions">
+            <div class="connection-state"><span class="status-pulse"></span><span>接口已连接</span></div>
+            <button id="refresh-button" class="icon-button" title="刷新数据" aria-label="刷新数据">↻</button>
+            <button id="logout-button" class="text-button">退出登录</button>
+          </div>
+        </div>
+      </header>
+
+      <main class="dashboard-main">
+        <div class="dashboard-heading">
+          <div>
+            <p class="eyebrow">ELECTRICITY OVERVIEW</p>
+            <h1 id="school-title">电费概览</h1>
+            <p id="school-subtitle" class="muted">登录后将自动加载你的学校与校区信息</p>
+          </div>
+          <div class="heading-meta">
+            <span id="last-refresh" class="muted">尚未刷新</span>
+            <span id="user-phone" class="user-chip">—</span>
+          </div>
+        </div>
+
+        <section id="location-card" class="card location-card">
+          <div class="location-card-copy">
+            <div class="section-kicker"><span class="section-icon">⌖</span> 房间定位</div>
+            <h2>选择要查看的宿舍</h2>
+            <p>校区信息已从易校园自动检测。继续选择楼栋、楼层和房间后即可读取余额。</p>
+          </div>
+          <div class="location-selects">
+            <label><span>校区</span><select id="area-select"><option value="">检测中…</option></select></label>
+            <label><span>楼栋</span><select id="building-select" disabled><option value="">先选择校区</option></select></label>
+            <label><span>楼层</span><select id="floor-select" disabled><option value="">先选择楼栋</option></select></label>
+            <label><span>房间</span><select id="room-select" disabled><option value="">先选择楼层</option></select></label>
+            <button id="load-room-button" class="button button-primary" disabled>读取余额</button>
+          </div>
+        </section>
+
+        <section class="card balance-card">
+          <div class="balance-main">
+            <div class="section-kicker"><span class="section-icon">ϟ</span> 当前电费余额</div>
+            <div class="balance-line"><span id="balance-value" class="balance-value">—</span><span class="balance-unit">元</span></div>
+            <p id="balance-room" class="muted">完成房间选择后显示实时余额</p>
+          </div>
+          <div class="balance-stats">
+            <div class="stat"><span>今日</span><strong id="today-value">—</strong><em>元</em></div>
+            <div class="stat"><span>最近 7 天</span><strong id="week-value">—</strong><em>元</em></div>
+            <div class="stat"><span>日均</span><strong id="average-value">—</strong><em>元</em></div>
+          </div>
+        </section>
+
+        <section class="section-block">
+          <div class="section-heading-row"><div><p class="eyebrow">SMART INSIGHTS</p><h2>分析建议</h2></div><span class="data-badge">实时</span></div>
+          <div id="insights-grid" class="insights-grid"></div>
+        </section>
+
+        <section class="card compare-card">
+          <div class="section-heading-row"><div><p class="eyebrow">COMPARISON</p><h2>费用对比</h2></div><span class="muted">需要历史账单数据</span></div>
+          <div class="compare-grid">
+            <div class="compare-item"><span>今天</span><strong>—</strong><em>暂无历史数据</em></div>
+            <div class="compare-item"><span>最近 6 个完整日</span><strong>—</strong><em>暂无历史数据</em></div>
+            <div class="compare-item"><span>较去年同期</span><strong>—</strong><em>暂无历史数据</em></div>
+          </div>
+        </section>
+
+        <div class="filter-row">
+          <div class="range-tabs" role="tablist" aria-label="时间范围">
+            <button class="range-tab" data-range="7">近 7 天</button>
+            <button class="range-tab active" data-range="30">近 30 天</button>
+            <button class="range-tab" data-range="90">近 90 天</button>
+            <button class="range-tab" data-range="365">近一年</button>
+          </div>
+          <div class="date-range"><span>2026/09/05</span><span class="date-arrow">→</span><span>2026/10/05</span></div>
+        </div>
+
+        <section class="chart-grid chart-grid-two">
+          <article class="card chart-card">
+            <div class="chart-header"><div><h3>余额趋势</h3><p>最近 30 天的余额变化</p></div><span class="chart-empty-label">暂无历史数据</span></div>
+            <div id="balance-chart" class="chart-area empty-chart"></div>
+          </article>
+          <article class="card chart-card">
+            <div class="chart-header"><div><h3>每日用电费用</h3><p>按天汇总的宿舍用电</p></div><span class="chart-empty-label">暂无历史数据</span></div>
+            <div id="daily-chart" class="chart-area empty-chart"></div>
+          </article>
+        </section>
+
+        <section class="chart-grid chart-grid-main">
+          <article class="card chart-card hourly-card">
+            <div class="chart-header"><div><h3>日内各时段用电</h3><p>小时级用电分布</p></div><span class="date-select-static">2026-10-05⌄</span></div>
+            <div id="hourly-chart" class="chart-area empty-chart tall-chart"></div>
+            <div class="mini-stats"><div><span>平均功率</span><strong>—</strong><em>全天平均</em></div><div><span>最高功率</span><strong>—</strong><em>暂无数据</em></div><div><span>夜间平均功率</span><strong>—</strong><em>凌晨 2–6 点平均</em></div></div>
+            <div class="power-bars"><div><span>高</span><i></i><b>—</b></div><div><span>低</span><i></i><b>—</b></div><div><span>很低</span><i></i><b>—</b></div></div>
+          </article>
+          <article class="card estimator-card">
+            <div class="chart-header"><div><h3>电器耗电估算</h3><p>输入功率与每天使用时长</p></div><span class="date-select-static">估算工具</span></div>
+            <div class="estimate-form"><label>功率<input id="power-input" type="number" value="1000" min="1" /> <span>瓦</span></label><label>每天<input id="hours-input" type="number" value="8" min="0" max="24" step="0.5" /> <span>小时</span></label></div>
+            <div id="estimate-result" class="estimate-result">填写参数后查看估算</div>
+            <div class="appliance-tags"><button data-power="80" data-hours="8">空调制冷</button><button data-power="1200" data-hours="1">空调制热</button><button data-power="800" data-hours="1">台式电脑</button><button data-power="65" data-hours="6">笔记本电脑</button><button data-power="120" data-hours="8">电风扇</button><button data-power="1500" data-hours="0.5">热水壶</button><button data-power="100" data-hours="4">小冰箱</button><button data-power="5" data-hours="8">电暖器</button><button data-power="12" data-hours="6">台灯</button></div>
+          </article>
+        </section>
+
+        <section class="card table-card">
+          <div class="section-heading-row"><div><p class="eyebrow">RECHARGE HISTORY</p><h2>历次充值使用时长</h2></div><span class="muted">需要历史账单数据</span></div>
+          <div class="table-wrap"><table><thead><tr><th>充值时间</th><th>状态</th><th>充值</th><th>已用</th><th>剩余</th><th>撑了</th></tr></thead><tbody><tr class="empty-row"><td colspan="6">完成房间选择后，若接口提供账单数据，会在这里显示</td></tr></tbody></table></div>
+        </section>
+
+        <section class="chart-grid chart-grid-two">
+          <article class="card chart-card small-chart"><div class="chart-header"><div><h3>每日费用分布</h3><p>多日的每日费用</p></div></div><div id="distribution-chart" class="chart-area empty-chart"></div></article>
+          <article class="card chart-card small-chart"><div class="chart-header"><div><h3>按星期对比</h3><p>按星期统计的日均费用</p></div></div><div id="weekday-chart" class="chart-area empty-chart"></div></article>
+        </section>
+
+        <section class="card heatmap-card">
+          <div class="section-heading-row"><div><p class="eyebrow">LOAD MAP</p><h2>各日各时段用电</h2><p class="muted">颜色越深表示该时段用电越高</p></div><div class="range-tabs compact"><button class="range-tab">近 7 天</button><button class="range-tab active">近 30 天</button><button class="range-tab">近 90 天</button></div></div>
+          <div id="heatmap" class="heatmap empty-heatmap"></div>
+        </section>
+
+        <section class="card table-card activity-card">
+          <div class="section-heading-row"><div><p class="eyebrow">ACTIVITY LOG</p><h2>记录</h2><p class="muted">充值与异常事件</p></div></div>
+          <div class="table-wrap"><table><thead><tr><th>时间</th><th>情况</th><th class="align-right">说明</th></tr></thead><tbody><tr class="empty-row"><td colspan="3">暂无记录</td></tr></tbody></table></div>
+        </section>
+
+        <footer class="dashboard-footer">数据仅用于个人电费查询 · 易校园电费看板</footer>
+      </main>
+    </section>
+
+    <script src="/app.js?v=20261005-2" defer></script>
+  </body>
+</html>

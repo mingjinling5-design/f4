@@ -1,0 +1,14 @@
+{
+  "name": "yixiaoyuan-electricity-dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "description": "易校园电费看板：手机号登录适配层 + 校区/房间自动识别 + 电费可视化界面",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

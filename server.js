@@ -248,15 +248,34 @@ async function dashboardFor(session) {
   };
 }
 
+// 解析 API 路径。畸形百分号编码（如 /api/%ZZ）会让 decodeURIComponent 抛
+// URIError；如果不接住，请求会冒泡成 500 INTERNAL_ERROR 并打印整段堆栈，
+// 既污染日志又暴露服务器绝对路径。这里统一转成 400，与静态资源的处理保持一致。
 function pathParts(urlPath) {
   return urlPath
     .split('/')
     .filter(Boolean)
-    .map((part) => decodeURIComponent(part));
+    .map((part) => {
+      try {
+        return decodeURIComponent(part);
+      } catch {
+        const error = new Error('资源路径无效');
+        error.code = 'INVALID_PATH';
+        throw error;
+      }
+    });
 }
 
 async function handleApi(req, res, parsedUrl) {
-  const parts = pathParts(parsedUrl.pathname);
+  let parts;
+  try {
+    parts = pathParts(parsedUrl.pathname);
+  } catch (error) {
+    if (error.code === 'INVALID_PATH') {
+      return fail(res, 400, error.message, 'INVALID_PATH');
+    }
+    throw error;
+  }
   const route = parts.join('/');
 
   if (req.method === 'GET' && route === 'api/health') {

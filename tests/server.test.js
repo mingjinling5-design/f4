@@ -116,6 +116,23 @@ test('http 接口', async (t) => {
     assert.strictEqual(res.json.error.code, 'AUTH_GATEWAY_NOT_CONFIGURED');
   });
 
+  await t.test('畸形百分号编码返回 400 而不是 500', async () => {
+    for (const badPath of ['/api/%ZZ', '/api/health%', '/api/rooms/%C0%AF', '/api/%E0%A4%A']) {
+      const res = await request(port, 'GET', badPath);
+      assert.strictEqual(res.status, 400, `${badPath} should be rejected as a bad path`);
+      assert.strictEqual(res.json.error.code, 'INVALID_PATH', `${badPath} should report INVALID_PATH`);
+      // 不能把堆栈或服务器绝对路径泄漏给调用方
+      assert.ok(!res.body.includes('server.js'), `${badPath} must not leak source paths`);
+      assert.ok(!res.body.includes('URIError'), `${badPath} must not leak the raw error`);
+    }
+  });
+
+  await t.test('畸形编码不会破坏正常路径的路由', async () => {
+    const res = await request(port, 'GET', '/api/health');
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(res.json.ok, true);
+  });
+
   await t.test('logout 清除会话 cookie', async () => {
     const res = await request(port, 'POST', '/api/auth/logout');
     assert.strictEqual(res.status, 200);

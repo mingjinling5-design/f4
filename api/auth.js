@@ -14,8 +14,12 @@ function parseCookieHeader(value) {
   return result;
 }
 
+// 归一化用户输入的手机号：去掉空白和分隔符、去掉 +86 / 86 / 086 国际区号前缀。
+// 用户从通讯录复制的号码常带 +86，服务端只接受 11 位大陆号码，这里统一收敛。
 function normalisePhone(phone) {
-  return String(phone || '').replace(/\s+/g, '');
+  const compact = String(phone || '').replace(/[\s\-()+]/g, '');
+  const withoutCountryCode = compact.replace(/^0?86(?=1\d{10}$)/, '');
+  return withoutCountryCode;
 }
 
 function findToken(body, keys) {

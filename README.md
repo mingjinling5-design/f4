@@ -73,7 +73,17 @@ ECAMPUS_AUTH_LOGIN_URL=https://你的登录网关/手机号登录
 
 `shiroJID`、`ymId` 与手机号验证码都属于敏感凭据，请只在自己的本地实例中使用，不要提交 `.env`、复制到公共日志或分享给他人。
 
-## 配置项
+## 测试
+
+项目零依赖，测试用 Node 内置的 `node:test`，不需要 `npm install`：
+
+```powershell
+node --test "tests/*.test.js"
+```
+
+或 `npm test`。覆盖手机号归一化、登录网关适配、HTTP 路由与安全边界（未登录 401、路径穿越、非法 JSON、cookie 清理等），会真实启动 `server.js` 子进程并通过 HTTP 请求验证。
+
+
 
 | 配置 | 默认值 | 作用 |
 | --- | --- | --- |

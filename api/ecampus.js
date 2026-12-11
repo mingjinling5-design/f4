@@ -79,15 +79,30 @@ class ECampusClient {
       });
 
       const text = await response.text();
+
+      // 易校园在会话失效时会返回 204 且响应体为空。这是 2xx，不会进入下面的
+      // response.ok 判断，必须单独识别，否则上层会拿到空对象当成成功，
+      // 把"会话失效"静默显示成电费 0 元。
+      if (response.status === 204 || !text.trim()) {
+        throw new ECampusError(errorDescription(null, 204), {
+          status: response.status,
+          statusCode: 204,
+          body: null
+        });
+      }
+
       let body;
       try {
-        body = text ? JSON.parse(text) : null;
+        body = JSON.parse(text);
       } catch {
         throw new ECampusError('易校园接口返回了无法解析的数据', { status: response.status });
       }
 
       if (!response.ok || (body && body.success === false)) {
-        const statusCode = pickValue(body, ['statusCode', 'status']) || response.status;
+        // 状态码 0 是易校园常见返回，不能被 `||` 当成 falsy 吞掉后替换成 HTTP 状态。
+        const upstreamStatus = pickValue(body, ['statusCode', 'status']);
+        const statusCode =
+          upstreamStatus === undefined || upstreamStatus === null ? response.status : upstreamStatus;
         throw new ECampusError(errorDescription(body, Number(statusCode)), {
           status: response.status,
           statusCode,

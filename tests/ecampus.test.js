@@ -123,6 +123,44 @@ test('超时会转成可读的提示', async () => {
   }
 });
 
+test('余额响应缺少有效数据时抛错，不默认成零元', async () => {
+  for (const body of [
+    { success: true },
+    { success: true, data: {} },
+    { success: true, data: null },
+    { success: true, data: [] },
+    { success: true, data: '12.5' }
+  ]) {
+    responder = () => ({ status: 200, body });
+    const error = await expectError(client().queryRoomSurplus('1', '2', '3', '4'));
+    assert.match(error.message, /余额/);
+  }
+});
+
+test('余额只接受有限数字或非空数字字符串', async () => {
+  for (const amount of [null, '', '  ', true, false, [], [42], {}, 'NaN', 'Infinity', '-Infinity', '1e309', 'invalid']) {
+    responder = () => ({ status: 200, body: { success: true, data: { amount } } });
+    const error = await expectError(client().queryRoomSurplus('1', '2', '3', '4'));
+    assert.match(error.message, /余额/);
+  }
+});
+
+test('有效零余额、负余额、字段别名与旧响应结构继续可用', async () => {
+  for (const [body, surplus, roomName] of [
+    [{ data: { amount: 0, surplus: 99, displayRoomName: '零余额宿舍' } }, 0, '零余额宿舍'],
+    [{ data: { amount: '0' } }, 0, ''],
+    [{ data: { amount: 12.5 } }, 12.5, ''],
+    [{ data: { amount: ' 12.50 ' } }, 12.5, ''],
+    [{ data: { amount: -2.5 } }, -2.5, ''],
+    [{ data: { surplus: '-2.50', roomName: '欠费宿舍' } }, -2.5, '欠费宿舍'],
+    [{ data: { amount: null, surplus: '4.25' } }, 4.25, ''],
+    [{ amount: '10.25', roomName: '旧格式宿舍' }, 10.25, '旧格式宿舍']
+  ]) {
+    responder = () => ({ status: 200, body });
+    assert.deepStrictEqual(await client().queryRoomSurplus('1', '2', '3', '4'), { surplus, roomName });
+  }
+});
+
 test('缺少会话参数时构造即失败', () => {
   assert.throws(() => new ECampusClient({}), ECampusError);
   assert.throws(() => new ECampusClient({ shiroJID: 'x' }), ECampusError);

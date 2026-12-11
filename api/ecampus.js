@@ -157,9 +157,24 @@ class ECampusClient {
       floorCode,
       roomCode
     });
-    const data = body.data || body;
+    const data = body.data ?? body;
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      throw new ECampusError('易校园余额格式异常，请稍后重试');
+    }
+    const amount = data.amount ?? data.surplus;
+    // Number() also accepts empty strings, booleans and arrays; none is a balance.
+    if (
+      (typeof amount !== 'number' && typeof amount !== 'string') ||
+      (typeof amount === 'string' && !amount.trim())
+    ) {
+      throw new ECampusError('易校园余额格式异常，请稍后重试');
+    }
+    const surplus = Number(amount);
+    if (!Number.isFinite(surplus)) {
+      throw new ECampusError('易校园余额不是有效数值，请稍后重试');
+    }
     return {
-      surplus: Number(data.amount ?? data.surplus ?? 0),
+      surplus,
       roomName: data.displayRoomName || data.roomName || ''
     };
   }

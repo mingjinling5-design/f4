@@ -28,10 +28,10 @@ function request(port, method, urlPath, { headers = {}, body } = {}) {
   });
 }
 
-async function startServer() {
+async function startServer(env = {}) {
   const port = 3200 + Math.floor(Math.random() * 500);
   const child = spawn(process.execPath, [SERVER], {
-    env: { ...process.env, PORT: String(port) },
+    env: { ...process.env, PORT: String(port), ...env },
     stdio: ['ignore', 'pipe', 'pipe']
   });
   const logs = [];
@@ -49,6 +49,63 @@ async function startServer() {
   child.kill();
   throw new Error(`server did not start: ${logs.join('')}`);
 }
+
+test('异常余额返回 502，保留上次有效余额并允许恢复刷新', async (t) => {
+  let balanceBody = { success: true, data: { amount: '23.75', displayRoomName: '回归宿舍' } };
+  const upstream = http.createServer((req, res) => {
+    const route = new URL(req.url, 'http://localhost').pathname;
+    let body;
+    if (route.endsWith('/getCoutomConfig')) {
+      body = { success: true, data: { schoolCode: 'test-school', schoolName: '测试学校' } };
+    } else if (route.endsWith('/queryArea')) {
+      body = { success: true, rows: [{ id: '1', areaName: '测试校区' }] };
+    } else if (route.endsWith('/queryRoomSurplus')) {
+      body = balanceBody;
+    } else {
+      res.writeHead(404);
+      return res.end();
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(body));
+  });
+  await new Promise((resolve) => upstream.listen(0, '127.0.0.1', resolve));
+  t.after(() => upstream.close());
+  const { port, child } = await startServer({
+    ECAMPUS_API_BASE_URL: `http://127.0.0.1:${upstream.address().port}`,
+    ECAMPUS_AUTH_SEND_CODE_URL: '',
+    ECAMPUS_AUTH_LOGIN_URL: ''
+  });
+  t.after(() => child.kill());
+
+  const login = await request(port, 'POST', '/api/auth/login', {
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ shiroJID: 'local-test-session', ymId: 'local-test-user' })
+  });
+  assert.strictEqual(login.status, 200);
+  const headers = { 'Content-Type': 'application/json', 'x-session-id': login.json.data.sessionId };
+  const selection = await request(port, 'POST', '/api/session/select-room', {
+    headers,
+    body: JSON.stringify({ areaId: '1', buildingCode: '2', floorCode: '3', roomCode: '4', roomName: '回归宿舍' })
+  });
+  assert.strictEqual(selection.status, 200);
+  assert.strictEqual(selection.json.data.balance.surplus, 23.75);
+
+  for (const invalid of [{ success: true }, { data: { amount: false } }, { data: { amount: 'NaN' } }]) {
+    balanceBody = invalid;
+    const refresh = await request(port, 'POST', '/api/refresh', { headers });
+    assert.strictEqual(refresh.status, 502);
+    assert.strictEqual(refresh.json.error.code, 'ECAMPUS_UPSTREAM_ERROR');
+    const session = await request(port, 'GET', '/api/session', { headers });
+    assert.strictEqual(session.status, 200);
+    assert.strictEqual(session.json.data.balance.surplus, 23.75);
+    assert.strictEqual(session.json.data.selected.roomCode, '4');
+  }
+
+  balanceBody = { success: true, data: { amount: 0 } };
+  const recovered = await request(port, 'POST', '/api/refresh', { headers });
+  assert.strictEqual(recovered.status, 200);
+  assert.strictEqual(recovered.json.data.balance.surplus, 0);
+});
 
 test('http 接口', async (t) => {
   const { port, child } = await startServer();
